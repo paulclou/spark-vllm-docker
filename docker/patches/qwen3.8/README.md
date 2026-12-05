@@ -37,10 +37,15 @@ The vLLM order is:
 12. `17-flash-next-b12x-loader.patch`: opt-in `--load-format b12x` for Flash
     Next and its embedded MTP draft on Spark, using FlashInfer's checkpoint
     reader and the weight-transfer helpers supplied by patch 16.
-13. [#65182](https://github.com/vllm-project/vllm/pull/65182): reuse MRV2's
-    persistent Mamba2 aligned state indices and accepted-token buffers as CUDA
-    graph inputs, avoiding redundant metadata copies. Frozen at
-    `14d3984b7118db638a188bc4f20b79c0bacfb232`, with upstream aliasing tests.
+13. Gather MLA prefill queries before latent expansion under decode context
+    parallelism. Set `mla_dcp_query_gather_min_tokens` to a positive threshold
+    to enable it. The default is zero. [vLLM #66906](https://github.com/vllm-project/vllm/pull/66906)
+14. Enable decode context parallelism in the FlashInfer sparse MLA backend on
+    SM120 and SM121 with BF16 queries and a packed FP8 KV cache.
+    [vLLM #66909](https://github.com/vllm-project/vllm/pull/66909)
+15. Support NVIDIA Nemotron Labs Dory2.0 models, including gated delta
+    product layers, per-request recurrent loop counts, and prefix caching
+    by loop count. [vLLM #69214](https://github.com/vllm-project/vllm/pull/69214)
 
 Disk-offloaded PLE tables from
 [#59958](https://github.com/vllm-project/vllm/pull/59958) are supplied by upstream
@@ -70,6 +75,57 @@ Canonical NVFP4 W4A4 MoE from
 upstream commit `397b9607c83cf201f3c44684c555c3698869b6bd`.
 
 ## Integration and refresh
+
+The December 4 regular series applied to vLLM
+`2dab11399a5f302f93101fc696284640974564d0` and FlashInfer
+`66180d5d4d9ecd6dce29584f90f1272eeb52dbe6`. The vendored PR heads are
+unchanged. vLLM patches 03 and 21 follow upstream's removal of unused logger
+imports. Patch 22 registers Dory2 alongside the new Ergo entries. FlashInfer
+patch 03 compares rank-normalized tactic keys while retaining upstream's
+cache invalidation on group rejection and cleanup after successful selection.
+
+The December 2 regular stack was checked on vLLM
+`44693d5111dff8a720b76311e4d81f28cb56be1d` and FlashInfer
+`7d7a8146674b7f3cd507b3d8cf0f3a8bdd3d25b5`. Patch 05 tracks #54912 at
+`83eb5568c0d8048ac33ff97ace373fdcecaeac65`. The upstream QSA planner
+aligns the shared attention block to a multiple of the power-of-two raw ring
+size. The backport then chooses the smallest bounded whole-group ring that
+divides the planned block.
+
+The November 30 regular target `18936e9e24c777ca476bc1612e297f337688f503`
+includes [#65182](https://github.com/vllm-project/vllm/pull/65182) at
+`1687c2e0aa82f1aa384c2ca47212918486380906`. The full patch, including
+its aliasing tests, passes a reverse application check on this target.
+
+On November 26 the regular series was validated on vLLM
+`e4ac319d203f3dad675d71b0b36e35e293ec291f` and FlashInfer
+`74fb3fb8a64cd36b8f4452a5ef1a7f865eef013e`. Patch 08 preserves the
+updated monokernel documentation. Patch 18 tracks the revised Mamba2
+per-group graph-input binding and its ReplaySSM staging tests.
+
+On November 23 the complete series applied to vLLM
+`179ebd9896cff5fddc27f622649ff4c99ed5c733` and FlashInfer
+`560d7e296484ce898d1ff508a02916f51ad2287d` from clean source archives.
+All eleven vendored PR heads match their patch headers. vLLM #59021 and
+#60646 closed without merging. Patch 10 still supplies independent unquantized
+linear selection, and patches 16 and 17 still use the CSF decoder from patch 14.
+The separate Python authentication backport tracks closed, unmerged #58028 at
+`ab14efdfba010131813212021363282d1b41f2e3`.
+
+The selected FlashInfer already includes the output fix from #9765. The
+shared cuDNN patcher skips that source and lifts the cap from vLLM #68566 on
+the selected vLLM source. The CUDA-on-WSL guard is already present in vLLM.
+All 40 regular-series tests passed with CPU Torch and NumPy.
+
+On November 21 the regular series was replayed on vLLM
+`a5a902d02328e48493775ed75e352059e9d3b3b0` and FlashInfer
+`9bd0a68c94687ad920d2de04284370397a073798`. All vendored PR heads still
+match their patch headers. Closed vLLM #60646 still supplies the CSF decoder.
+The sparse draft vocabulary and SM12x MXFP8 patches were refreshed against
+the new source. The local cuBLASLt patch keeps FlashInfer's policy and tactic
+pool cache identity, compares normalized tactics across ranks on a cache hit,
+and returns the original rank-local tactics. The #58028 middleware adaptation
+preserves Starlette's segment-aware route lookup on newer vLLM revisions.
 
 The November 16 refresh fixes the FlashInfer patch conflict reproduced in
 pipeline 398, job 733, on `a2e3d1e7075edf57c87248c63f206c3a3b87a185`.
