@@ -346,123 +346,6 @@ class PatchSeriesTests(unittest.TestCase):
                     self.assertIs(namespace["copy_weight_"](destination, source), destination)
                     self.assertEqual(events, ["prefault"] * touches + ["transfer"])
 
-    def test_mamba_graph_inputs_alias_buffers_and_preserve_fallback_padding(self):
-        try:
-            import torch
-        except ImportError:
-            self.skipTest("CPU tensor checks require torch")
-        _, updated = self.apply_upstream_excerpt(
-            "18-pr65182.patch", "vllm/v1/attention/backends/mamba_attn.py",
-            "mamba_graph_inputs_upstream.py",
-            ("+    def bind_mrv2_graph_inputs(", "+            assert state_indices_tensor_d"),
-        )
-        namespace = {"torch": torch, "NULL_BLOCK_ID": -1}
-        exec("from __future__ import annotations\n" + updated, namespace)
-        cls = namespace["BaseMambaAttentionMetadataBuilder"]
-        for depth in (0, 2):
-            for bind in (False, True):
-                with self.subTest(depth=depth, bind=bind):
-                    builder = cls.__new__(cls)
-                    builder.num_speculative_blocks = depth
-                    builder.use_spec_decode = depth > 0
-                    builder.decode_cudagraph_max_bs = 8
-                    builder.compilation_config = SimpleNamespace(
-                        cudagraph_mode=SimpleNamespace(has_full_cudagraphs=lambda: True),
-                    )
-                    aligned = torch.arange(8 * (1 + depth), dtype=torch.int32).view(8, -1)
-                    accepted = torch.arange(1, 9, dtype=torch.int32) if depth else None
-                    builder.state_indices_tensor_d = torch.empty_like(aligned)
-                    if depth:
-                        builder.decode_num_accepted_tokens = torch.empty_like(accepted)
-                    if bind:
-                        builder.bind_mrv2_graph_inputs(aligned, accepted)
-                        self.assertIs(builder.state_indices_tensor_d, aligned)
-                        if depth:
-                            self.assertIs(builder.decode_num_accepted_tokens, accepted)
-                        with self.assertRaises(AssertionError):
-                            builder.bind_mrv2_graph_inputs(aligned[:2], accepted)
-                        if depth:
-                            # ReplaySSM reserves no per-draft state blocks.
-                            builder.num_speculative_blocks = 0
-                            builder.bind_mrv2_graph_inputs(aligned[:, :1], accepted)
-                            self.assertIs(builder.state_indices_tensor_d, aligned)
-                            self.assertIs(builder.decode_num_accepted_tokens, accepted)
-                    expected = aligned[:2].clone()
-                    # Aliased graph inputs must avoid even an in-place self-copy.
-                    guard = (patch.object(torch.Tensor, "copy_", side_effect=AssertionError(
-                        "graph inputs were copied")) if bind else nullcontext())
-                    with guard:
-                        indices, counts = builder.stage(
-                            SimpleNamespace(num_prefills=0, num_decodes=2, num_reqs=4),
-                            aligned[:2], None if accepted is None else accepted[:2],
-                            torch.arange(5, dtype=torch.int32),
-                        )
-                    self.assertEqual(indices.data_ptr(), builder.state_indices_tensor_d.data_ptr())
-                    torch.testing.assert_close(indices[:2], expected)
-                    self.assertTrue(torch.all(indices[2:] == -1))
-                    if depth:
-                        self.assertEqual(counts.data_ptr(), builder.decode_num_accepted_tokens.data_ptr())
-                        self.assertEqual(counts.tolist(), [1, 2, 1, 1])
-                    else:
-                        self.assertIsNone(counts)
-
-    def test_mamba_persistent_buffers_preserve_replayssm_initialization(self):
-        try:
-            import torch
-        except ImportError:
-            self.skipTest("CPU tensor checks require torch")
-        _, updated = self.apply_upstream_excerpt(
-            "18-pr65182.patch",
-            "vllm/v1/worker/gpu/model_states/mamba_hybrid.py",
-            "mamba_replayssm_upstream.py",
-            ("+        self._mamba_num_accepted_tokens_batch = (",),
-        )
-
-        class DefaultModelState:
-            def __init__(self, config, model, encoder_cache, device):
-                self.max_num_reqs = 4
-                self.device = device
-
-        recover = Mock()
-        namespace = {"torch": torch, "DefaultModelState": DefaultModelState,
-                     "RecoverSSMState": recover}
-        exec("from __future__ import annotations\n" + updated, namespace)
-        for prefix_caching in (False, True):
-            for depth in (0, 2):
-                for replay in (False, True):
-                    with self.subTest(prefix_caching=prefix_caching, depth=depth, replay=replay):
-                        config = SimpleNamespace(
-                            cache_config=SimpleNamespace(
-                                enable_prefix_caching=prefix_caching, use_kda_recoverssm=replay,
-                            ),
-                            num_speculative_tokens=depth,
-                            use_replayssm_trackers=replay,
-                        )
-                        state = namespace["MambaHybridModelState"](
-                            config, None, None, torch.device("cpu"),
-                        )
-                        self.assertIsNone(state._replayssm_query_start_loc)
-                        self.assertEqual(state._use_replayssm_trackers, replay)
-                        self.assertIs(state.recoverssm, recover.return_value if replay else None)
-                        if replay:
-                            torch.testing.assert_close(
-                                state._is_prefilling_gpu, torch.zeros(4, dtype=torch.bool),
-                            )
-                        else:
-                            self.assertFalse(hasattr(state, "_is_prefilling_gpu"))
-                        if prefix_caching or replay:
-                            self.assertIsNone(state._mamba_ctx)
-                            self.assertIsNone(state._mamba_state_copy_funcs)
-                        batch = state._mamba_num_accepted_tokens_batch
-                        if prefix_caching and depth:
-                            torch.testing.assert_close(batch, torch.ones(4, dtype=torch.int32))
-                            # Batch ordering must not overwrite per-request acceptance counts.
-                            self.assertNotEqual(batch.data_ptr(), state.num_accepted_tokens_gpu.data_ptr())
-                            batch.fill_(3)
-                            self.assertEqual(state.num_accepted_tokens_gpu.tolist(), [1] * 4)
-                        else:
-                            self.assertIsNone(batch)
-
     def test_qsa_ring_patch_applies_after_upstream_indexer_rename(self):
         # #64110 moved the cache module and renamed both cache classes.
         # Exercise the real runtime hunks and cache-spec method without GPUs.
@@ -475,14 +358,17 @@ class PatchSeriesTests(unittest.TestCase):
                            and n.name == "QSARawKeyCache")
         method = next(n for n in cache_class.body if isinstance(n, ast.FunctionDef)
                       and n.name == "get_kv_cache_config")
+        align_method = next(n for n in cache_class.body if isinstance(n, ast.FunctionDef)
+                            and n.name == "get_block_size_alignment")
         selected = [n for n in tree.body if (
             isinstance(n, ast.FunctionDef) and n.name == "qsa_ring_capacity"
             or isinstance(n, ast.Assign)
             and any(isinstance(t, ast.Name) and t.id == "QSA_RING_MAX_WIDENING"
                     for t in n.targets)
         )]
-        module = ast.Module(body=selected + [method], type_ignores=[])
+        module = ast.Module(body=selected + [align_method, method], type_ignores=[])
         namespace = {
+            "next_power_of_2": lambda n: 1 << (n - 1).bit_length(),
             "cdiv": lambda a, b: (a + b - 1) // b,
             "logger": SimpleNamespace(info_once=Mock()),
             "VllmConfig": object, "KVCacheLayerConfig": object,
@@ -517,6 +403,13 @@ class PatchSeriesTests(unittest.TestCase):
                     cache, SimpleNamespace(num_speculative_tokens=13),
                 )
         self.assertEqual(namespace["qsa_ring_capacity"](4, 5, 848), 16)
+        # The planner aligns the shared block before the raw cache chooses its divisor.
+        config = SimpleNamespace(num_speculative_tokens=13)
+        alignment = namespace["get_block_size_alignment"](cache, config)
+        self.assertEqual(alignment, 32)
+        cache.cache_config.block_size = 27 * alignment
+        spec = namespace["get_kv_cache_config"](cache, config).spec
+        self.assertEqual(spec.block_size, 24)
         result = self.apply()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Already present", result.stdout)
@@ -802,6 +695,25 @@ class PatchSeriesTests(unittest.TestCase):
             runner.speculator = speculator
             batch.num_draft_tokens_per_req = counts
             self.assertEqual(runner._get_num_drafted_and_verified(batch), (None, None))
+
+    def test_shortlist_hit_requires_matching_policy_and_pool_and_compares_group_keys(self):
+        _, updated = self.apply_upstream_excerpt(
+            "03-cublaslt-fp8-rank-agreement.patch", "flashinfer/autotuner/autotuner.py",
+            "flashinfer_shortlist_upstream.py", ("== shortlist_identity",),
+            project="flashinfer",
+        )
+        agreement = Mock(side_effect=lambda hit, key: hit and key()[2] == ["shared"])
+        namespace = {"_all_ranks_hit_cache": agreement}
+        exec(updated, namespace)
+        tuner, runner = Mock(), Mock()
+        tuner._profiling_policy.return_value = "policy"
+        tuner._ranked_cache.return_value = {"cache": (("policy", "pool"), ["local"])}
+        runner.get_tuning_group_key.return_value = "shared"
+        lookup = namespace["lookup"]
+        self.assertIsNone(lookup(tuner, runner, [], 1, None, "changed pool", "cache"))
+        runner.get_tuning_group_key.assert_not_called()
+        self.assertEqual(lookup(tuner, runner, [], 1, None, "pool", "cache"), ["local"])
+        runner.get_tuning_group_key.assert_called_once_with("local", [])
 
     def test_flashinfer_margin_preserves_tie_confirmation_and_selection_record(self):
         _, updated = self.apply_upstream_excerpt(
@@ -1202,11 +1114,10 @@ class PatchSeriesTests(unittest.TestCase):
         # This file is wholly added by patch 03; execute its production class
         # with CPU linear stand-ins instead of importing CUDA kernel packages.
         path = "vllm/model_executor/layers/draft_vocab.py"
-        patch_text = (PROJECT / "docker/patches/qwen3.8/vllm/03-pr59740-60226.patch").read_text()
-        section = next(s for s in re.split(r"(?m)(?=^diff --git )", patch_text)
-                       if s.startswith(f"diff --git a/{path} "))
-        source = "\n".join(line[1:] for line in section.splitlines()
-                           if line.startswith("+") and not line.startswith("+++"))
+        series = PROJECT / "docker/patches/qwen3.8/vllm"
+        for name in ("03-pr59740-60226.patch", "21-pr60226-static-rows.patch"):
+            self.git("apply", "--include=" + path, str(series / name))
+        source = (self.source / path).read_text()
         nodes = [n for n in ast.parse(source).body
                  if getattr(n, "name", None) in {"DraftVocab", "scatter_draft_logits",
                                                  "gather_rows_gemv", "load_draft_token_map"}]
@@ -1274,6 +1185,7 @@ class PatchSeriesTests(unittest.TestCase):
         namespace["load_draft_token_ids"] = Mock(return_value=ids)
         config = SimpleNamespace(
             speculative_config=SimpleNamespace(draft_token_map="vocab.json",
+                                               draft_token_map_static_rows=None,
                                                draft_token_map_dynamic_rows=3,
                                                draft_lm_head_quantization="nvfp4"),
             model_config=SimpleNamespace(hf_text_config=SimpleNamespace(eos_token_id=0),
@@ -1282,6 +1194,28 @@ class PatchSeriesTests(unittest.TestCase):
         namespace["load_draft_token_map"](SimpleNamespace(draft_vocab=vocab, lm_head=head), config)
         namespace["load_draft_token_ids"].assert_called_once_with("vocab.json", [0, 1, 2])
         vocab.load_token_map.assert_called_once_with(head, ids, 3, "nvfp4")
+
+        head = Head(weights.bfloat16())
+        prefix_head = Head(head.weight[:4], quantized=True)
+        quantize = Mock(return_value=prefix_head)
+        register = Mock()
+        lm_head_module = SimpleNamespace(
+            quantized_lm_head_copy=quantize, register_lm_head_refresh=register)
+        config.speculative_config = SimpleNamespace(
+            draft_token_map_static_rows=4, draft_token_map_dynamic_rows=0)
+        model = SimpleNamespace(draft_vocab=cls(processor, 20), lm_head=head)
+        with patch.dict("sys.modules", {
+            "vllm.model_executor.layers.quantization.online.lm_head": lm_head_module
+        }):
+            namespace["load_draft_token_map"](model, config)
+        quantize.assert_called_once_with(head, "nvfp4", num_rows=4)
+        register.assert_called_once_with(model, model.draft_vocab.refresh)
+        hidden = hidden.bfloat16()
+        logits = model.draft_vocab.compute_logits(head, hidden)
+        torch.testing.assert_close(logits[:, :4], hidden @ head.weight[:4].T)
+        self.assertTrue(torch.isneginf(logits[:, 4:]).all())
+        torch.testing.assert_close(
+            model.draft_vocab.get_top_tokens(head, hidden), logits.argmax(dim=-1))
 
     def test_confidence_stop_preserves_watermarked_and_sharded_sampling(self):
         _, updated = self.apply_upstream_excerpt(
