@@ -1318,6 +1318,21 @@ verify_cluster_args() {
     fi
 }
 
+test_deepseek_v41_1214() {
+    local name="$1" tp="$2" nodes="$3" seqs="$4"
+    local recipe="$PROJECT_DIR/recipes/$name.yaml"
+
+    # The download target is independent of the generated serve command.
+    if [[ ! -f "$recipe" || "$(get_recipe_flag model "$recipe")" != "$DEEPSEEK_V41_1214_MODEL" ]]; then
+        log_fail "$name must select $DEEPSEEK_V41_1214_MODEL for setup"
+        return
+    fi
+    verify_cluster_args "$name" "$tp" "$nodes" \
+        "${DEEPSEEK_V41_1214_ARGS[@]}" \
+        "--max-num-seqs $seqs " \
+        "--speculative-config '{\"method\":\"dspark\",\"num_speculative_tokens\":7,\"draft_tensor_parallel_size\":$tp,"
+}
+
 # Test: openai-gpt-oss-120b is solo-only
 test_readme_gpt_oss_cluster() {
     log_test "README match (cluster): openai-gpt-oss-120b is solo-only"
@@ -1668,6 +1683,10 @@ main() {
         "$QWEN38_FLASH_NEXT_CLUSTER_TP" \
         "10.0.0.1,10.0.0.2" \
         "${QWEN38_FLASH_NEXT_CLUSTER_ARGS[@]}"
+    test_deepseek_v41_1214 "deepseek-v4.1-flash-1214" \
+        4 "10.0.0.1,10.0.0.2,10.0.0.3,10.0.0.4" 8
+    test_deepseek_v41_1214 "3x-spark-cluster/deepseek-v4.1-flash-1214" \
+        3 "10.0.0.1,10.0.0.2,10.0.0.3" 2
     verify_cluster_args "deepseek-v4.1-flash-1017" \
         "4" "10.0.0.1,10.0.0.2,10.0.0.3,10.0.0.4" \
         "${DEEPSEEK_V41_1017_TP4_ARGS[@]}"
