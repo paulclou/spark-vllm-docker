@@ -82,13 +82,8 @@ GLM_FLASH_AWQ_CLUSTER_TP="1"
 MINIMAX_CLUSTER_TP="2"
 MINIMAX_CLUSTER_ARGS=()
 
-# DeepSeek V4.1 Flash 1017; recipes/README.md and docs/tuning ledger.
-# Validate these with the intended three/four-node counts, not the generic
-# two-node helper used by the older README checks.
-DEEPSEEK_V41_1017_MODEL="deepseek-ai/DeepSeek-V4.1-Flash-1017"
-DEEPSEEK_V41_1017_CONTAINER="vllm-node-b12x"
-DEEPSEEK_V41_1017_ARGS=(
-    "--max-num-seqs 8 "
+# Shared DeepSeek V4.1 Flash 1017 and 1214 settings from recipes/README.md.
+DEEPSEEK_V41_ARGS=(
     "--max-model-len 1048576"
     "--load-format b12x"
     "--tokenizer-mode deepseek_v41"
@@ -99,7 +94,21 @@ DEEPSEEK_V41_1017_ARGS=(
     '--engram-config '\''{"cpu_offload":false,"table_memory":"disk"}'\'''
 )
 
+DEEPSEEK_V41_1214_MODEL="deepseek-ai/DeepSeek-V4.1-Flash-1214"
+DEEPSEEK_V41_1214_ABLITERATED_MODEL="mrfakename/DeepSeek-V4.1-Flash-1214-abliterated"
+DEEPSEEK_V41_1214_ARGS=(
+    "${DEEPSEEK_V41_ARGS[@]}"
+    "--linear-backend b12x"
+    "--moe-backend b12x"
+    "--attention-backend b12x"
+)
+
 # Stock four-Spark DeepSeek V4.1 Flash 1017 command in recipes/README.md.
+DEEPSEEK_V41_1017_MODEL="deepseek-ai/DeepSeek-V4.1-Flash-1017"
+DEEPSEEK_V41_1017_ARGS=(
+    "${DEEPSEEK_V41_ARGS[@]}"
+    "--max-num-seqs 8 "
+)
 DEEPSEEK_V41_1017_TP4_ARGS=(
     "vllm serve ${DEEPSEEK_V41_1017_MODEL} "
     "${DEEPSEEK_V41_1017_ARGS[@]}"

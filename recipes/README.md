@@ -143,9 +143,45 @@ its instance name to `run-recipe.sh` can use `vllm@deepseek-v4.1-flash` directly
 It uses the recipe's `vllm-node-b12x` image tag. For three Sparks, pass
 `recipes/3x-spark-cluster/deepseek-v4.1-flash.yaml` explicitly.
 
+### DeepSeek V4.1 Flash 1214
+
+Use `deepseek-ai/DeepSeek-V4.1-Flash-1214` as the client model ID.
+The short name and `vllm@deepseek-v4.1-flash-1214` select the
+[four-Spark recipe](4x-spark-cluster/deepseek-v4.1-flash-1214.yaml).
+For [three Sparks](3x-spark-cluster/deepseek-v4.1-flash-1214.yaml), use the full path.
+
+```bash
+# Four Sparks
+./run-recipe.sh deepseek-v4.1-flash-1214 --setup
+
+# Three Sparks
+./run-recipe.sh recipes/3x-spark-cluster/deepseek-v4.1-flash-1214.yaml --setup
+```
+
+Both recipes request 1,048,576 tokens with B12X, DSpark and disk-backed
+Engram tables. Use the complete 1214 snapshot on each node. See the
+[compatibility notes](../docs/tuning/deepseek-v4.1-flash-1214.md) for
+tokenizer behavior and pending hardware checks.
+
+### DeepSeek V4.1 Flash 1214 Abliterated
+
+Use the [four-Spark recipe](4x-spark-cluster/deepseek-v4.1-flash-1214-abliterated.yaml)
+and client model ID `mrfakename/DeepSeek-V4.1-Flash-1214-abliterated`.
+The [native checkpoint](https://huggingface.co/mrfakename/DeepSeek-V4.1-Flash-1214-abliterated)
+already includes the edits. Leave the separate GGUF LoRA unloaded.
+
+```bash
+./run-recipe.sh recipes/4x-spark-cluster/deepseek-v4.1-flash-1214-abliterated.yaml --setup
+```
+
+The short name `deepseek-v4.1-flash-1214` still selects the official weights.
+Both four-Spark recipes use the same B12X and DSpark settings. See the
+[checkpoint comparison](../docs/tuning/deepseek-v4.1-flash-1214.md#four-spark-abliterated-checkpoint)
+before switching clients.
+
 ### DeepSeek V4.1 Flash 1017
 
-`deepseek-v4.1-flash-1017` selects the new
+`deepseek-v4.1-flash-1017` selects the
 `deepseek-ai/DeepSeek-V4.1-Flash-1017` checkpoint on four Sparks through
 [`4x-spark-cluster/deepseek-v4.1-flash-1017.yaml`](4x-spark-cluster/deepseek-v4.1-flash-1017.yaml).
 The corresponding service instance is `vllm@deepseek-v4.1-flash-1017`.
