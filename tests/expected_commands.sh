@@ -95,8 +95,8 @@ DEEPSEEK_V41_ARGS=(
 )
 
 DEEPSEEK_V41_1214_MODEL="deepseek-ai/DeepSeek-V4.1-Flash-1214"
+DEEPSEEK_V41_1214_ABLITERATED_MODEL="mrfakename/DeepSeek-V4.1-Flash-1214-abliterated"
 DEEPSEEK_V41_1214_ARGS=(
-    "vllm serve ${DEEPSEEK_V41_1214_MODEL} "
     "${DEEPSEEK_V41_ARGS[@]}"
     "--linear-backend b12x"
     "--moe-backend b12x"

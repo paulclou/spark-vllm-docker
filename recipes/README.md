@@ -163,6 +163,22 @@ Engram tables. Use the complete 1214 snapshot on each node. See the
 [compatibility notes](../docs/tuning/deepseek-v4.1-flash-1214.md) for
 tokenizer behavior and pending hardware checks.
 
+### DeepSeek V4.1 Flash 1214 Abliterated
+
+Use the [four-Spark recipe](4x-spark-cluster/deepseek-v4.1-flash-1214-abliterated.yaml)
+and client model ID `mrfakename/DeepSeek-V4.1-Flash-1214-abliterated`.
+The [native checkpoint](https://huggingface.co/mrfakename/DeepSeek-V4.1-Flash-1214-abliterated)
+already includes the edits. Leave the separate GGUF LoRA unloaded.
+
+```bash
+./run-recipe.sh recipes/4x-spark-cluster/deepseek-v4.1-flash-1214-abliterated.yaml --setup
+```
+
+The short name `deepseek-v4.1-flash-1214` still selects the official weights.
+Both four-Spark recipes use the same B12X and DSpark settings. See the
+[checkpoint comparison](../docs/tuning/deepseek-v4.1-flash-1214.md#four-spark-abliterated-checkpoint)
+before switching clients.
+
 ### DeepSeek V4.1 Flash 1017
 
 `deepseek-v4.1-flash-1017` selects the

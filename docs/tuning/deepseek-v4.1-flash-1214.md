@@ -18,13 +18,31 @@ limits. Available KV memory determines how much context requests can share.
 
 The [1214 model card](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214#prompt-encoding)
 designates the Python encoder as authoritative and includes a reference
-Jinja template. Both recipes use `--tokenizer-mode deepseek_v41` with the
+Jinja template. All three recipes use `--tokenizer-mode deepseek_v41` with the
 matching reasoning and tool parsers, as in the [vLLM recipe](https://github.com/vllm-project/vllm/pull/74276).
 The [1214 encoder](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/encoding/README.md)
 treats literal special-token spellings in user text and tool results as
 ordinary text. The [B12X tokenizer inspected](https://github.com/local-inference-lab/vllm/blob/8244d1c44348ae8a5bbfc9f1b607021652283ed4/vllm/tokenizers/deepseek_v41.py#L101-L114)
 tokenizes the rendered prompt as a whole. Verify this edge case against the
 reference encoder before relying on identical token IDs.
+
+## Four-Spark abliterated checkpoint
+
+The [mrfakename snapshot](https://huggingface.co/mrfakename/DeepSeek-V4.1-Flash-1214-abliterated/tree/3c7192a49e3babdabdab4df1a7b60ccd4e2e96a7)
+matches official 1214 on model config, tokenizer files and tensor index.
+Published SHA-256 hashes match for eight of 48 safetensors shards, including
+the three MTP shards (44–46) and both Engram shards (47–48). The other
+40 shards differ. Use a complete snapshot from one revision on all nodes.
+Identical draft weights do not guarantee the same DSpark acceptance rate
+after edits to the target model.
+
+For a coding comparison, run the same tasks from clean checkouts with
+the same agent, tools, reasoning effort and time budget. Compare official
+and abliterated 1214 to isolate the edits. Include abliterated 1017 as the
+upgrade baseline. Record first-pass test results, elapsed time to a correct
+patch, retries, invalid or repeated tool calls and unintended file changes.
+Count timeouts and unresolved tasks separately so fast failures do not
+improve the timing results.
 
 ## Validation
 
