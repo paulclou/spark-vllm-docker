@@ -90,7 +90,6 @@ DEEPSEEK_V41_ARGS=(
     "--reasoning-parser deepseek_v41"
     "--tool-call-parser deepseek_v41"
     "--enable-auto-tool-choice"
-    '--limit-mm-per-prompt '\''{"image":5}'\'''
     '--engram-config '\''{"cpu_offload":false,"table_memory":"disk"}'\'''
 )
 
@@ -107,6 +106,7 @@ DEEPSEEK_V41_1214_ARGS=(
 DEEPSEEK_V41_1017_MODEL="deepseek-ai/DeepSeek-V4.1-Flash-1017"
 DEEPSEEK_V41_1017_ARGS=(
     "${DEEPSEEK_V41_ARGS[@]}"
+    '--limit-mm-per-prompt '\''{"image":5}'\'''
     "--max-num-seqs 8 "
 )
 DEEPSEEK_V41_1017_TP4_ARGS=(

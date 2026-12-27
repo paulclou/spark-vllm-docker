@@ -1321,6 +1321,7 @@ verify_cluster_args() {
 test_deepseek_v41_1214() {
     local name="$1" tp="$2" nodes="$3" seqs="$4"
     local model="${5:-$DEEPSEEK_V41_1214_MODEL}"
+    local images="${6:-5}"
     local recipe="$PROJECT_DIR/recipes/$name.yaml"
 
     # The download target is independent of the generated serve command.
@@ -1331,6 +1332,7 @@ test_deepseek_v41_1214() {
     verify_cluster_args "$name" "$tp" "$nodes" \
         "vllm serve $model " \
         "${DEEPSEEK_V41_1214_ARGS[@]}" \
+        "--limit-mm-per-prompt '{\"image\":$images}'" \
         "--max-num-seqs $seqs " \
         "--speculative-config '{\"method\":\"dspark\",\"num_speculative_tokens\":7,\"draft_tensor_parallel_size\":$tp,"
 }
@@ -1690,7 +1692,7 @@ main() {
     test_deepseek_v41_1214 "3x-spark-cluster/deepseek-v4.1-flash-1214" \
         3 "10.0.0.1,10.0.0.2,10.0.0.3" 2
     test_deepseek_v41_1214 "4x-spark-cluster/deepseek-v4.1-flash-1214-abliterated" \
-        4 "10.0.0.1,10.0.0.2,10.0.0.3,10.0.0.4" 8 "$DEEPSEEK_V41_1214_ABLITERATED_MODEL"
+        4 "10.0.0.1,10.0.0.2,10.0.0.3,10.0.0.4" 8 "$DEEPSEEK_V41_1214_ABLITERATED_MODEL" 16
     verify_cluster_args "deepseek-v4.1-flash-1017" \
         "4" "10.0.0.1,10.0.0.2,10.0.0.3,10.0.0.4" \
         "${DEEPSEEK_V41_1017_TP4_ARGS[@]}"
