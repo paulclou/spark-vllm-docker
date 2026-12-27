@@ -175,7 +175,8 @@ already includes the edits. Leave the separate GGUF LoRA unloaded.
 ```
 
 The short name `deepseek-v4.1-flash-1214` still selects the official weights.
-Both four-Spark recipes use the same B12X and DSpark settings. See the
+Both four-Spark recipes use the same B12X and DSpark settings. This variant
+allows [16 images per request](#deepseek-v41-flash-image-count). See the
 [checkpoint comparison](../docs/tuning/deepseek-v4.1-flash-1214.md#four-spark-abliterated-checkpoint)
 before switching clients.
 
@@ -229,25 +230,18 @@ for this checkpoint still require hardware validation.
 
 ### DeepSeek V4.1 Flash image count
 
-Both the three- and four-Spark recipes accept up to five images per request.
-This deliberately raises eugr's recipe cap of one to match
-[omp 18.11.0's fallback image budget](https://github.com/can1357/oh-my-pi/blob/v18.11.0/packages/snapcompact/src/snapcompact.ts#L577-L587).
-omp retains images from earlier turns and trims the oldest beyond that budget;
-a server cap of one rejects the request as soon as a second image enters the
-conversation. The count applies to the complete request, including history and
-tool results, rather than just the latest user message.
+The four-Spark **1214 abliterated** recipe sets a limit of **16 images**.
+The official 1214 and both 1017 variants keep **five**, matching
+[omp's fallback budget](https://github.com/can1357/oh-my-pi/blob/v18.11.0/packages/snapcompact/src/snapcompact.ts#L577-L587).
+Count images across the whole prompt, including earlier turns and tool results.
+When omp drops an older image, the changed prompt can reduce prefix cache reuse.
+vLLM rejects requests above the configured limit.
 
-The one-image cap is a serving choice, not a DS4.1F implementation limit:
 [vLLM's model guide](https://recipes.vllm.ai/deepseek-ai/DeepSeek-V4.1-Flash#images)
-documents support for multiple images without a model-specific count limit.
-vLLM rejects requests above the configured cap; it does not trim them. Clients
-without their own trimming must stay within five images.
-
-The new cap takes effect after relaunching with the updated recipe; no image
-rebuild is needed. Before replacing a client-side workaround, verify two- and
-five-image requests and an omp conversation that accumulates more than five
-images. Check memory use as well: recipe dry-runs do not validate vision
-profiling, multi-image accuracy, or the running deployment's configuration.
+specifies up to 1,024 tokens per image. Image count is a separate serving
+setting. A recipe change takes effect on relaunch without an image rebuild.
+Keep the client at its current limit until the server passes the
+[16-image checks](../docs/tuning/deepseek-v4.1-flash-1214.md#four-spark-image-limit-checks).
 
 Some models are too large to run on a single node. These recipes have `cluster_only: true` and will fail with a helpful error if you try to run them in solo mode:
 

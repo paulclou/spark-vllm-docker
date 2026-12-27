@@ -10,7 +10,7 @@ size. The shard assignments changed for 256 vision tensors, and all 48
 weight shard hashes differ. Use the full 1214 snapshot and its matching
 disk Engram tables on every node. Keep 1017 artifacts separate for rollback.
 
-The recipes retain the [1017 settings](deepseek-v4.1-flash-1017.md) for
+The official recipes retain the [1017 settings](deepseek-v4.1-flash-1017.md) for
 each topology, including B12X, seven DSpark speculative tokens, automatic
 KV sizing, a 1,048,576-token context and five images per request. TP3
 allows two active sequences and TP4 allows eight. These are scheduling
@@ -44,10 +44,52 @@ patch, retries, invalid or repeated tool calls and unintended file changes.
 Count timeouts and unresolved tasks separately so fast failures do not
 improve the timing results.
 
+## Four-Spark image limit checks
+
+The four-Spark abliterated recipe sets `--limit-mm-per-prompt` to
+`{"image":16}` to keep more of an image-heavy conversation unchanged across
+tool calls. The [checkpoint configuration](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/main/config.json)
+limits each image to 1,024 language model tokens. The processor can also
+cache image patches before downsampling. Token counts alone cannot predict
+peak memory use. Sixteen is a test target, pending hardware qualification.
+
+Preview the [probe](../../tools/probe-image-limit.py) offline from the repo
+root. It generates distinct 1920×1080 PNGs in memory. Each single-request
+case preserves the previous images and appends new ones. The paired case
+uses two separate sets.
+
+```bash
+python3 tools/probe-image-limit.py 5
+python3 tools/probe-image-limit.py 6
+python3 tools/probe-image-limit.py 8
+python3 tools/probe-image-limit.py 16
+python3 tools/probe-image-limit.py 16 --pair
+python3 tools/probe-image-limit.py 17
+```
+
+For a live test, export `VLLM_API_KEY` and verify the intended checkpoint
+on port 8000. Run on the head node or supply `--host <tailnet-hostname>`
+from a workstation for HTTPS. Add `--send` to **one command at a time**.
+Capture a five-image baseline before changing the server. After
+relaunch, verify health and the served model, then start again at five.
+
+1. Confirm the first and last colors at each step. Repeat 16 once to check
+   warm reuse before trying the pair. Check that 17 returns HTTP 400 for
+   the 16-image limit.
+2. Watch available memory, swap activity and memory stalls on every node
+   throughout each step. Compare time to first token, prefix hits, queue
+   depth and preemptions with the baseline. Stop on sustained memory
+   pressure, stalled generation, restarts, errors or incorrect answers.
+3. Only after the server passes, set `imageCountBudget: 16` for this model
+   in omp. Verify a real conversation spanning more than five images.
+   The synthetic checks do not cover long histories or eight simultaneous
+   requests. To revert, restore the client's five-image budget first,
+   then relaunch the server with the previous recipe.
+
 ## Validation
 
 Synthetic three- and four-node dry-runs check command generation only.
-No live Spark measurements are available for these recipes. Before switching
+The 16-image setting has no live measurements yet. Before switching
 clients, verify startup, the model ID in `/v1/models`, usable context and KV
 capacity on the selected topology. Check text, reasoning, streamed parallel
 tool calls, tool-result replay, multi-image history and DSpark acceptance.
