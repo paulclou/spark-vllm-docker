@@ -51,7 +51,8 @@ The four-Spark abliterated recipe sets `--limit-mm-per-prompt` to
 tool calls. The [checkpoint configuration](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/main/config.json)
 limits each image to 1,024 language model tokens. The processor can also
 cache image patches before downsampling. Token counts alone cannot predict
-peak memory use. Sixteen is a test target, pending hardware qualification.
+peak memory use. The [initial results](#2026-12-27-four-spark-image-test)
+cover up to two simultaneous requests.
 
 Preview the [probe](../../tools/probe-image-limit.py) offline from the repo
 root. It generates distinct 1920×1080 PNGs in memory. Each single-request
@@ -86,11 +87,49 @@ relaunch, verify health and the served model, then start again at five.
    requests. To revert, restore the client's five-image budget first,
    then relaunch the server with the previous recipe.
 
-## Validation
+## 2026-12-27 four-Spark image test
+
+Tested recipe revision `e153fd4` on four Sparks with the 1214 abliterated
+checkpoint `3c7192a49e3babdabdab4df1a7b60ccd4e2e96a7`,
+B12X, TP4, 1,048,576 context tokens, eight sequence slots and
+4,096 batched tokens. The running image ID was
+`sha256:a7f76ae9f18c7701c9cde5f72c606393d9a21ca94dd8e53b27589935f64fcbe2`.
+vLLM profiled four maximum-size images with a 4,096-token encoder budget,
+the same as the five-image configuration.
+
+The table shows individual observations from the 1080p probe. Each
+accepted request returned the correct first and last colors. Times are
+end-to-end, including the short answer. Prefix hits come from server
+counter deltas, summed across requests for the paired cases.
+
+| Images per request | Elapsed seconds | Reused / total prompt tokens |
+| --- | ---: | ---: |
+| 5 after restart | 5.91 | 0 / 4,875 |
+| 5 repeated | 0.34 | 4,608 / 4,875 |
+| 6 | 0.81 | 4,608 / 5,844 |
+| 8 | 1.01 | 5,632 / 7,782 |
+| 16 | 3.45 | 7,424 / 15,534 |
+| 16 repeated | 0.30 | 15,360 / 15,534 |
+| 16 each, two new sets | 8.87 and 17.64 | 0 / 31,068 |
+| 16 each, same sets repeated | 0.70 and 0.95 | 30,720 / 31,068 |
+
+The cold pair briefly pushed one node down to 0.84 GiB available.
+Two nodes swapped out 579 and 535 MiB respectively. The largest cumulative
+full memory stall on a node was 0.64 seconds during the pair. The repeated
+pair had no new swap-outs or measurable full stalls. Samples were taken
+every 0.5 seconds. There were no OOM kills, preemptions or service restarts
+during the probes. Recheck memory under sustained concurrency before
+raising the cap further.
+
+The server rejected 17 images with the expected HTTP 400. A fresh omp
+19.8.14 client with the per-model budget sent all 16 images in one request,
+confirmed by the server's multimodal query counter, and answered correctly.
+
+## Validation scope
 
 Synthetic three- and four-node dry-runs check command generation only.
-The 16-image setting has no live measurements yet. Before switching
-clients, verify startup, the model ID in `/v1/models`, usable context and KV
+The image test covers only the four-Spark abliterated checkpoint. Before
+switching clients, verify startup, the model ID in `/v1/models`, usable context and KV
 capacity on the selected topology. Check text, reasoning, streamed parallel
 tool calls, tool-result replay, multi-image history and DSpark acceptance.
 Record the image digest and checkpoint revision with the results.
