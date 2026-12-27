@@ -47,12 +47,13 @@ improve the timing results.
 ## Four-Spark image limit checks
 
 The four-Spark abliterated recipe sets `--limit-mm-per-prompt` to
-`{"image":16}` to keep more of an image-heavy conversation unchanged across
+`{"image":64}` to keep more of an image-heavy conversation unchanged across
 tool calls. The [checkpoint configuration](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/main/config.json)
 limits each image to 1,024 language model tokens. The processor can also
 cache image patches before downsampling. Token counts alone cannot predict
-peak memory use. The [initial results](#2026-12-27-four-spark-image-test)
-cover up to two simultaneous requests.
+peak memory use. The [previous 16-image results](#2026-12-27-four-spark-image-test)
+show memory pressure with two concurrent cold requests. Test a single
+growing conversation before considering additional concurrency.
 
 Preview the [probe](../../tools/probe-image-limit.py) offline from the repo
 root. It generates distinct 1920×1080 PNGs in memory. Each single-request
@@ -60,32 +61,65 @@ case preserves the previous images and appends new ones. The paired case
 uses two separate sets.
 
 ```bash
-python3 tools/probe-image-limit.py 5
-python3 tools/probe-image-limit.py 6
-python3 tools/probe-image-limit.py 8
 python3 tools/probe-image-limit.py 16
-python3 tools/probe-image-limit.py 16 --pair
 python3 tools/probe-image-limit.py 17
+python3 tools/probe-image-limit.py 32
+python3 tools/probe-image-limit.py 48
+python3 tools/probe-image-limit.py 64
+python3 tools/probe-image-limit.py 65
 ```
 
 For a live test, export `VLLM_API_KEY` and verify the intended checkpoint
 on port 8000. Run on the head node or supply `--host <tailnet-hostname>`
 from a workstation for HTTPS. Add `--send` to **one command at a time**.
-Capture a five-image baseline before changing the server. After
-relaunch, verify health and the served model, then start again at five.
+After relaunch, verify health and the served model, then start at 16.
 
-1. Confirm the first and last colors at each step. Repeat 16 once to check
-   warm reuse before trying the pair. Check that 17 returns HTTP 400 for
-   the 16-image limit.
+1. Confirm the first and last colors at each step. Repeat 64 once to check
+   warm reuse. Check that 65 returns HTTP 400 for the 64-image limit.
 2. Watch available memory, swap activity and memory stalls on every node
    throughout each step. Compare time to first token, prefix hits, queue
    depth and preemptions with the baseline. Stop on sustained memory
    pressure, stalled generation, restarts, errors or incorrect answers.
-3. Only after the server passes, set `imageCountBudget: 16` for this model
-   in omp. Verify a real conversation spanning more than five images.
+3. Only after the server passes, set `imageCountBudget: 64` for this model
+   in omp. Verify a conversation spanning more than 16 images.
    The synthetic checks do not cover long histories or eight simultaneous
-   requests. To revert, restore the client's five-image budget first,
+   requests. To revert, restore the client's 16-image budget first,
    then relaunch the server with the previous recipe.
+
+## 2026-12-27 single-request 64-image test
+
+Recipe `a7b83ef` kept the image, checkpoint and four-Spark settings from
+the [16-image test](#2026-12-27-four-spark-image-test) with GPU memory
+utilization at 0.87. The only serving change was the image limit. vLLM
+profiled four maximum-size images with a 4,096-token encoder budget and
+reported a KV capacity of 20,167,412 tokens.
+
+Each row is one 1080p request. The elapsed time includes the short answer.
+The 64-image step appended 16 images to a cached 48-image prefix.
+
+| Images | Elapsed seconds | Reused / total prompt tokens | Result |
+| --- | ---: | ---: | --- |
+| 16 after restart | 11.17 | 0 / 15,534 | Correct colors |
+| 17 | 0.81 | 15,360 / 16,503 | Incorrect last color |
+| 32 | 6.00 | 16,128 / 31,038 | Correct colors |
+| 48 | 6.65 | 30,720 / 46,542 | Correct colors |
+| 64 | 7.00 | 46,336 / 62,046 | Correct colors |
+| 64 repeated | 0.49 | 61,696 / 62,046 | Correct colors |
+| 65 | 0.06 | No generation | Expected HTTP 400 |
+
+The server counted all 17 images, but the model twice returned red and blue
+when both endpoints were red. Numbering the images or explicitly allowing
+identical answers produced the correct result. In the numbered control,
+changing only the last image to blue changed the answer correctly. Treat
+this as a prompt-sensitive accuracy failure when repeating the check.
+
+During the 64-image step the head briefly reached 0.81 GiB available and
+swapped out 4.2 MiB. Across the full sequence, including warmup and controls,
+the largest swap-out total on a single node was 698 MiB. Sampling every
+0.5 seconds showed no OOM kills. There were no request preemptions or
+unexpected restarts. A fresh omp client sent all 64 smaller 640×360 images
+in a single request and answered correctly. These tests leave cold 64-image
+1080p requests, sustained concurrency and long histories unverified.
 
 ## 2026-12-27 four-Spark image test
 

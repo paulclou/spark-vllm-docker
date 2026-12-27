@@ -13,7 +13,7 @@ import time
 import zlib
 
 MODEL = "mrfakename/DeepSeek-V4.1-Flash-1214-abliterated"
-LIMIT = 16
+LIMIT = 64
 
 
 def image_url(index, series):
@@ -22,8 +22,10 @@ def image_url(index, series):
         return (struct.pack(">I", len(data)) + kind + data
                 + struct.pack(">I", zlib.crc32(kind + data)))
 
-    shade = 255 - (series * 17 + index)
-    pixel = bytes((shade, 0, 0) if (series + index) % 2 == 0 else (0, 0, shade))
+    # Vary separate channels so the three series stay disjoint at larger counts.
+    shade = 255 - index
+    green = series * 8
+    pixel = bytes((shade, green, 0) if (series + index) % 2 == 0 else (0, green, shade))
     header = struct.pack(">IIBBBBB", 1920, 1080, 8, 2, 0, 0, 0)
     pixels = (b"\0" + pixel * 1920) * 1080
     png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
@@ -62,7 +64,7 @@ def send(case, *, host=None):
         connection.close()
     print(f"series={series} HTTP {response.status} elapsed={time.monotonic()-start:.2f}s")
     if count > LIMIT:
-        return response.status == 400 and b"At most 16 image(s)" in data
+        return response.status == 400 and f"At most {LIMIT} image(s)".encode() in data
     if response.status != 200:
         return False
     result = json.loads(data)
@@ -78,7 +80,7 @@ def send(case, *, host=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("images", type=int, choices=(5, 6, 8, LIMIT, LIMIT + 1))
+    parser.add_argument("images", type=int, choices=(5, 6, 8, 16, 17, 32, 48, LIMIT, LIMIT + 1))
     parser.add_argument("--pair", action="store_true", help="two concurrent, disjoint sets")
     parser.add_argument("--send", action="store_true", help="run the test on port 8000")
     parser.add_argument("--host", help="verified HTTPS hostname (default is local loopback HTTP)")

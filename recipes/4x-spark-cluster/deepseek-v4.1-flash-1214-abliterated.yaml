@@ -45,7 +45,7 @@ command: |
       --max-model-len {max_model_len} \
       --max-num-seqs {max_num_seqs} \
       --max-num-batched-tokens {max_num_batched_tokens} \
-      --limit-mm-per-prompt '{{"image":16}}' \
+      --limit-mm-per-prompt '{{"image":64}}' \
       --engram-config '{{"cpu_offload":false,"table_memory":"disk"}}' \
       --linear-backend b12x \
       --moe-backend b12x \

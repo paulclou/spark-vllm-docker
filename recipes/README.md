@@ -176,7 +176,7 @@ already includes the edits. Leave the separate GGUF LoRA unloaded.
 
 The short name `deepseek-v4.1-flash-1214` still selects the official weights.
 Both four-Spark recipes use the same B12X and DSpark settings. This variant
-allows [16 images per request](#deepseek-v41-flash-image-count). See the
+allows [64 images per request](#deepseek-v41-flash-image-count). See the
 [checkpoint comparison](../docs/tuning/deepseek-v4.1-flash-1214.md#four-spark-abliterated-checkpoint)
 before switching clients.
 
@@ -230,7 +230,7 @@ for this checkpoint still require hardware validation.
 
 ### DeepSeek V4.1 Flash image count
 
-The four-Spark **1214 abliterated** recipe sets a limit of **16 images**.
+The four-Spark **1214 abliterated** recipe sets a limit of **64 images**.
 The official 1214 and both 1017 variants keep **five**, matching
 [omp's fallback budget](https://github.com/can1357/oh-my-pi/blob/v18.11.0/packages/snapcompact/src/snapcompact.ts#L577-L587).
 Count images across the whole prompt, including earlier turns and tool results.
@@ -241,7 +241,7 @@ vLLM rejects requests above the configured limit.
 specifies up to 1,024 tokens per image. Image count is a separate serving
 setting. A recipe change takes effect on relaunch without an image rebuild.
 Keep the client at its current limit until the server passes the
-[16-image checks](../docs/tuning/deepseek-v4.1-flash-1214.md#four-spark-image-limit-checks).
+[64-image checks](../docs/tuning/deepseek-v4.1-flash-1214.md#four-spark-image-limit-checks).
 
 Some models are too large to run on a single node. These recipes have `cluster_only: true` and will fail with a helpful error if you try to run them in solo mode:
 
