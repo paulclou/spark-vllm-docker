@@ -1692,7 +1692,8 @@ main() {
     test_deepseek_v41_1214 "3x-spark-cluster/deepseek-v4.1-flash-1214" \
         3 "10.0.0.1,10.0.0.2,10.0.0.3" 2
     test_deepseek_v41_1214 "4x-spark-cluster/deepseek-v4.1-flash-1214-abliterated" \
-        4 "10.0.0.1,10.0.0.2,10.0.0.3,10.0.0.4" 8 "$DEEPSEEK_V41_1214_ABLITERATED_MODEL" 16
+        4 "10.0.0.1,10.0.0.2,10.0.0.3,10.0.0.4" 8 \
+        "$DEEPSEEK_V41_1214_ABLITERATED_MODEL" "$DEEPSEEK_V41_1214_ABLITERATED_IMAGES"
     verify_cluster_args "deepseek-v4.1-flash-1017" \
         "4" "10.0.0.1,10.0.0.2,10.0.0.3,10.0.0.4" \
         "${DEEPSEEK_V41_1017_TP4_ARGS[@]}"
